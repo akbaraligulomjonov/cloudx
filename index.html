@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudX — Bulutli Boshqaruv Paneli</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+        .badge { padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; background: #065f46; color: #34d399; }
+        .card { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+        .form-grid { display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 10px; }
+        input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
+        button { background: #3b82f6; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #2563eb; }
+        .btn-del { background: #ef4444; padding: 6px 10px; font-size: 12px; }
+        .btn-del:hover { background: #dc2626; }
+        .btn-done { background: #10b981; padding: 6px 10px; font-size: 12px; margin-right: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #334155; }
+        th { color: #94a3b8; font-size: 13px; text-transform: uppercase; }
+        .status-completed { color: #34d399; font-weight: bold; }
+        .status-pending { color: #fbbf24; font-weight: bold; }
+        a { color: #38bdf8; text-decoration: none; font-size: 14px; }
+        @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h2 style="margin:0;">CloudX Platform</h2>
+            <small style="color:#94a3b8;">End-to-End Bulutli Resurs va Vazifalar Boshqaruvi | <a href="/docs" target="_blank">Swagger API Docs ↗</a></small>
+        </div>
+        <span id="healthBadge" class="badge">Tekshirilmoqda...</span>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Yangi yozuv qo‘shish (POST /items)</h3>
+        <div class="form-grid">
+            <input type="text" id="title" placeholder="Sarlavha (masalan: Server zaxirasi)">
+            <input type="text" id="description" placeholder="Tavsif (ixtiyoriy)">
+            <select id="priority">
+                <option value="low">Past (Low)</option>
+                <option value="medium" selected>O‘rta (Medium)</option>
+                <option value="high">Yuqori (High)</option>
+            </select>
+            <button onclick="addItem()">+ Qo‘shish</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Bulut bazasidagi ma’lumotlar (Neon PostgreSQL)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Sarlavha</th>
+                    <th>Tavsif</th>
+                    <th>Ustuvorlik</th>
+                    <th>Holat</th>
+                    <th>Amallar</th>
+                </tr>
+            </thead>
+            <tbody id="itemsTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    async function checkHealth() {
+        try {
+            const res = await fetch('/health');
+            const data = await res.json();
+            const badge = document.getElementById('healthBadge');
+            badge.textContent = `● Online | DB: ${data.database}`;
+        } catch {
+            document.getElementById('healthBadge').textContent = '● Offline';
+        }
+    }
+
+    async function loadItems() {
+        const res = await fetch('/items');
+        const items = await res.json();
+        const tbody = document.getElementById('itemsTable');
+        tbody.innerHTML = items.map(item => `
+            <tr>
+                <td>#${item.id}</td>
+                <td><strong>${item.title}</strong></td>
+                <td style="color:#94a3b8;">${item.description || '-'}</td>
+                <td>${item.priority.toUpperCase()}</td>
+                <td class="status-${item.status}">${item.status.toUpperCase()}</td>
+                <td>
+                    ${item.status !== 'completed' ? `<button class="btn-done" onclick="completeItem(${item.id})">✓ Yakunlash</button>` : ''}
+                    <button class="btn-del" onclick="deleteItem(${item.id})">O‘chirish</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function addItem() {
+        const title = document.getElementById('title').value.trim();
+        const description = document.getElementById('description').value.trim();
+        const priority = document.getElementById('priority').value;
+        if (!title) return alert("Sarlavhani kiriting!");
+
+        await fetch('/items', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, description, priority, status: 'pending' })
+        });
+        document.getElementById('title').value = '';
+        document.getElementById('description').value = '';
+        loadItems();
+    }
+
+    async function completeItem(id) {
+        await fetch(`/items/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'completed' })
+        });
+        loadItems();
+    }
+
+    async function deleteItem(id) {
+        await fetch(`/items/${id}`, { method: 'DELETE' });
+        loadItems();
+    }
+
+    checkHealth();
+    loadItems();
+</script>
+</body>
+</html>
